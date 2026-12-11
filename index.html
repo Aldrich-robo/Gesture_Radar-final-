@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NEURORADAR // NEURAL LINK</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap');
+
+        :root {
+            --bg: #0b0f19;
+            --panel: #111827;
+            --text: #e5e7eb;
+            --accent: #00d2ff;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+        }
+
+        body {
+            margin: 0; padding: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            overflow-y: auto;
+        }
+
+        #header {
+            padding: 15px;
+            text-align: center;
+            background: var(--panel);
+            border-bottom: 1px solid #1f2937;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: var(--accent);
+            font-size: 16px;
+        }
+
+        #main-container {
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+            gap: 15px;
+            max-width: 600px;
+            margin: 0 auto;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        /* --- KAMERA BOX --- */
+        #camera-box {
+            position: relative;
+            width: 100%;
+            height: 50vh; /* Sedikit lebih tinggi biar lega */
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid #1f2937;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        }
+
+        video {
+            width: 100%; height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1); /* Mirror */
+            opacity: 0.8;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            transform: scaleX(-1);
+            z-index: 10; /* Canvas di atas video */
+        }
+
+        /* HUD Minimalis di Kamera */
+        .hud-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 10px;
+            box-sizing: border-box;
+            z-index: 20;
+        }
+
+        .hud-top { 
+            display: flex; justify-content: space-between; 
+            font-family: 'JetBrains Mono', monospace; 
+            font-size: 10px; color: var(--accent); 
+            text-shadow: 0 0 5px #000, 0 0 5px #000; 
+        }
+        
+        .hud-bottom { 
+            text-align: center; 
+            font-family: 'JetBrains Mono', monospace; 
+            font-size: 14px; 
+            font-weight: bold; 
+            padding-bottom: 5px; 
+        }
+
+        #gesture-text { 
+            color: var(--text); 
+            background: rgba(0,0,0,0.7); 
+            padding: 6px 12px; 
+            border-radius: 6px; 
+            backdrop-filter: blur(4px); 
+            border: 1px solid rgba(0, 210, 255, 0.3); 
+        }
+        
+        #servo-action { 
+            font-size: 11px; 
+            color: var(--warning); 
+            margin-top: 5px; 
+            text-shadow: 0 0 5px #000;
+        }
+
+        /* --- CONTROL PANEL --- */
+        #panel {
+            background: var(--panel);
+            border-radius: 12px;
+            padding: 15px;
+            border: 1px solid #1f2937;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #1f2937;
+        }
+
+        #status-badge {
+            background: rgba(239, 68, 68, 0.2);
+            color: var(--danger);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        #status-badge.online {
+            background: rgba(16, 185, 129, 0.2);
+            color: var(--success);
+        }
+
+        button {
+            background: var(--accent);
+            color: #000;
+            border: none;
+            padding: 14px;
+            border-radius: 8px;
+            font-family: 'Inter', sans-serif;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+            width: 100%;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        button:active { transform: scale(0.98); opacity: 0.8; }
+        button.disconnect { background: #374151; color: #fff; }
+
+        #logs {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            color: #9ca3af;
+            height: 80px;
+            overflow-y: auto;
+            background: #0f1523;
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid #1f2937;
+        }
+
+        .log-line { margin-bottom: 4px; }
+        .log-tx { color: var(--accent); }
+        .log-err { color: var(--danger); }
+    </style>
+</head>
+<body>
+
+    <div id="header">NEURAL LINK INTERFACE</div>
+
+    <div id="main-container">
+        <div id="camera-box">
+            <video id="video" autoplay playsinline></video>
+            <canvas id="canvas"></canvas>
+            
+            <div class="hud-overlay">
+                <div class="hud-top">
+                    <span>CAM: ONLINE</span>
+                    <span id="fps">30 FPS</span>
+                </div>
+                <div class="hud-bottom">
+                    <span id="gesture-text">SCANNING...</span>
+                    <div id="servo-action"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="panel">
+            <div class="status-row">
+                <span>BLE CONNECTION</span>
+                <span id="status-badge">OFFLINE</span>
+            </div>
+            
+            <button id="connectBtn">CONNECT ESP32</button>
+            
+            <div id="logs">
+                <div class="log-line">System initialized. Awaiting connection...</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <script>
+        const videoElement = document.getElementById('video');
+        const canvasElement = document.getElementById('canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const gestureText = document.getElementById('gesture-text');
+        const servoAction = document.getElementById('servo-action');
+        const connectBtn = document.getElementById('connectBtn');
+        const statusBadge = document.getElementById('status-badge');
+        const logsDiv = document.getElementById('logs');
+        const fpsDisplay = document.getElementById('fps');
+
+        // BLE
+        const SERVICE_UUID = "19b10000-e8f2-537e-4f6c-d104768a1214";
+        const CHAR_UUID = "19b10001-e8f2-537e-4f6c-d104768a1214";
+        let bleDevice = null, bleChar = null, isConnected = false;
+
+        let lastGesture = "NONE";
+        
+        // Mapping Aksi Servo (Untuk HUD)
+        const actions = {
+            "OPEN_PALM": "AUTO SWEEP 0-180°",
+            "CLOSED_FIST": "STANDBY / HALT",
+            "POINTING_UP": "FIXED AT 0°",
+            "VICTORY": "FIXED AT 180°",
+            "I_LOVE_YOU": "FIXED AT 90°"
+        };
+
+        function addLog(msg, type="sys") {
+            const d = document.createElement('div');
+            d.className = `log-line log-${type}`;
+            d.innerText = `> ${msg}`;
+            logsDiv.appendChild(d);
+            logsDiv.scrollTop = logsDiv.scrollHeight;
+        }
+
+        // --- BLE LOGIC ---
+        connectBtn.addEventListener('click', async () => {
+            if (isConnected) {
+                if(bleDevice) bleDevice.gatt.disconnect();
+                return;
+            }
+            try {
+                addLog("Scanning for device...");
+                bleDevice = await navigator.bluetooth.requestDevice({
+                    filters: [{ name: 'NEURORADAR-ESP32' }],
+                    optionalServices: [SERVICE_UUID]
+                });
+                bleDevice.addEventListener('gattserverdisconnected', onDisconnect);
+
+                const server = await bleDevice.gatt.connect();
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                bleChar = await service.getCharacteristic(CHAR_UUID);
+
+                isConnected = true;
+                statusBadge.innerText = "ONLINE";
+                statusBadge.classList.add('online');
+                connectBtn.innerText = "DISCONNECT";
+                connectBtn.classList.add('disconnect');
+                addLog("Connected to ESP32", "tx");
+            } catch (e) {
+                addLog(e.message, "err");
+            }
+        });
+
+        function onDisconnect() {
+            isConnected = false;
+            statusBadge.innerText = "OFFLINE";
+            statusBadge.classList.remove('online');
+            connectBtn.innerText = "CONNECT ESP32";
+            connectBtn.classList.remove('disconnect');
+            addLog("Connection lost.", "err");
+            gestureText.innerText = "SCANNING...";
+            servoAction.innerText = "";
+        }
+
+        async function sendCommand(gesture) {
+            if (!isConnected || !bleChar) return;
+            try {
+                const encoder = new TextEncoder();
+                await bleChar.writeValue(encoder.encode(gesture));
+                addLog(`TX: ${gesture}`, "tx");
+            } catch (e) {
+                addLog(`TX Error: ${e.message}`, "err");
+            }
+        }
+
+        // --- GESTURE LOGIC ---
+        function getDistance(p1, p2) {
+            return Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+        }
+
+        function detectGesture(lm) {
+            const isOpen = (tip, pip) => getDistance(lm[0], lm[tip]) > getDistance(lm[0], lm[pip]);
+            
+            let index = isOpen(8, 6);
+            let middle = isOpen(12, 10);
+            let ring = isOpen(16, 14);
+            let pinky = isOpen(20, 18);
+            let thumb = getDistance(lm[4], lm[17]) > getDistance(lm[2], lm[17]);
+
+            if (index && middle && ring && pinky) return "OPEN_PALM";
+            if (!index && !middle && !ring && !pinky) return "CLOSED_FIST";
+            if (index && !middle && !ring && !pinky) return "POINTING_UP";
+            if (index && middle && !ring && !pinky) return "VICTORY";
+            if (thumb && index && !middle && !ring && pinky) return "I_LOVE_YOU";
+            return "NONE";
+        }
+
+        // --- MEDIAPIPE RENDER & VISUALISASI TANGAN ---
+        let lastFrame = performance.now();
+        let frames = 0;
+
+        function onResults(results) {
+            canvasElement.width = videoElement.videoWidth;
+            canvasElement.height = videoElement.videoHeight;
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+            // Hitung FPS
+            frames++;
+            let now = performance.now();
+            if (now - lastFrame >= 1000) {
+                fpsDisplay.innerText = `${frames} FPS`;
+                frames = 0; lastFrame = now;
+            }
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const lm = results.multiHandLandmarks[0];
+
+                // 1. GARIS PENGHUBUNG (Dipertebal & Menyala)
+                canvasCtx.strokeStyle = '#00d2ff'; // Biru Cyan
+                canvasCtx.lineWidth = 6;           // Garis lebih tebal
+                canvasCtx.shadowBlur = 10;         // Efek Glow
+                canvasCtx.shadowColor = '#00d2ff';
+                drawConnectors(canvasCtx, lm, HAND_CONNECTIONS);
+
+                // 2. TITIK-TITIK SENDI (Merah, Lebih Besar, & Menyala)
+                canvasCtx.fillStyle = '#ff0033';   // Merah Neon
+                canvasCtx.shadowColor = '#ff0033'; 
+                canvasCtx.shadowBlur = 15;         // Glow merah
+                
+                for (let i = 0; i < lm.length; i++) {
+                    let x = lm[i].x * canvasElement.width;
+                    let y = lm[i].y * canvasElement.height;
+                    canvasCtx.beginPath();
+                    canvasCtx.arc(x, y, 8, 0, 2 * Math.PI); // Ukuran titik diperbesar (radius 8)
+                    canvasCtx.fill();
+                }
+
+                // Matikan shadow agar tidak mengganggu teks/UI di bawahnya
+                canvasCtx.shadowBlur = 0; 
+
+                let current = detectGesture(lm);
+                
+                if (current !== lastGesture) {
+                    if (current !== "NONE") {
+                        gestureText.innerText = current;
+                        servoAction.innerText = actions[current] || "";
+                        sendCommand(current);
+                    } else {
+                        gestureText.innerText = "SCANNING...";
+                        servoAction.innerText = "";
+                    }
+                    lastGesture = current;
+                }
+            } else {
+                if (lastGesture !== "NONE") {
+                    gestureText.innerText = "SCANNING...";
+                    servoAction.innerText = "";
+                    lastGesture = "NONE";
+                }
+            }
+            canvasCtx.restore();
+        }
+
+        const hands = new Hands({locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.7 });
+        hands.onResults(onResults);
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await hands.send({image: videoElement}); },
+            width: 1280, height: 720
+        });
+        camera.start();
+    </script>
+</body>
+</html>
